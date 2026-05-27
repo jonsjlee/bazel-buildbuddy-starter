@@ -1,0 +1,17 @@
+[project]
+name = "bazel_buildbuddy_starter"
+version = "0.1.0"
+description = "Minimal Bazel + uv + BuildBuddy Python starter."
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.27",
+    "pytest>=8.0",
+]
+
+[tool.uv]
+# Bazel runs actions on linux/x86_64 (BuildBuddy RBE). darwin is
+# included so contributors can `uv sync` an editor venv on macOS.
+environments = [
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "sys_platform == 'darwin'",
+]

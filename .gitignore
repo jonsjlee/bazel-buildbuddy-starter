@@ -1,0 +1,15 @@
+# Bazel symlinks
+/bazel-*
+
+# BuildBuddy auth — written by tools/setup/buildbuddy_auth.sh, contains
+# a personal API key. Never commit.
+/.buildbuddy.auth.bazelrc
+
+# Local Python venv (if you `uv sync` for editor support; not used by
+# Bazel itself).
+/.venv/
+
+# Standard Python noise
+__pycache__/
+*.pyc
+.pytest_cache/

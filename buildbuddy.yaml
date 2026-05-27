@@ -1,0 +1,23 @@
+# Schema reference: https://www.buildbuddy.io/docs/workflows-config/
+actions:
+  - name: "Test"
+    container_image: "ubuntu-24.04"
+    triggers:
+      push:
+        branches: ["main"]
+      pull_request:
+        branches: ["main"]
+    steps:
+      # `--lockfile_mode=error` fails CI on any MODULE.bazel.lock drift
+      # so PRs that touch deps must also commit the regenerated lock.
+      - run: "bazel test --config=remote-ci --lockfile_mode=error //..."
+
+  - name: "Build"
+    container_image: "ubuntu-24.04"
+    triggers:
+      push:
+        branches: ["main"]
+      pull_request:
+        branches: ["main"]
+    steps:
+      - run: "bazel build --config=remote-ci --lockfile_mode=error //..."

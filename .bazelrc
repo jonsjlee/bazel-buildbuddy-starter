@@ -1,0 +1,76 @@
+# Stream test output live.
+test --test_output=streamed
+
+# Use the hermetic Python toolchain registered in MODULE.bazel.
+common --@aspect_rules_py//py:python_version=3.12
+common --@rules_python//python/config_settings:python_version=3.12
+
+# Select the repo-wide uv environment registered by @pypi.
+# "bazel_buildbuddy_starter" matches the [project].name field in
+# pyproject.toml; keep them in sync.
+common --@pypi//venv=bazel_buildbuddy_starter
+
+# Load local BuildBuddy credentials when present. The file is written
+# by tools/setup/buildbuddy_auth.sh and is .gitignored.
+try-import %workspace%/.buildbuddy.auth.bazelrc
+
+# ----- BuildBuddy remote execution (default) -----
+# All build/test/run commands execute on BuildBuddy's Linux x86_64
+# workers by default. Opt out per-invocation with `--config=local-mac`
+# or `--config=local-linux` (see bottom of file).
+build --bes_results_url=https://app.buildbuddy.io/invocation/
+build --bes_backend=grpcs://remote.buildbuddy.io
+build --remote_executor=grpcs://remote.buildbuddy.io
+build --host_platform=@toolchains_buildbuddy//platforms:linux_x86_64
+build --platforms=@toolchains_buildbuddy//platforms:linux_x86_64
+build --extra_execution_platforms=@toolchains_buildbuddy//platforms:linux_x86_64
+build --extra_toolchains=@toolchains_buildbuddy//toolchains/cc:ubuntu_gcc_x86_64
+build --@aspect_rules_py//uv/private/constraints/platform:platform_libc=glibc
+build --@aspect_rules_py//uv/private/constraints/platform:platform_version=2.39
+build --remote_timeout=10m
+build --jobs=50
+
+# Sanitize action env so cache keys don't drift across machines / $PATHs.
+build --incompatible_strict_action_env
+# zstd-compress cache traffic.
+build --remote_cache_compression
+# Dev-friendly default: materialize top-level outputs so `bazel run` works.
+build --remote_download_toplevel
+# Don't write to the remote cache from local invocations. Only CI
+# (`--config=remote-ci`) is trusted to populate it.
+build --remote_upload_local_results=false
+
+# ----- CI variant -----
+# Skip output downloads for faster, cheaper runners; trust CI to
+# populate the remote cache.
+build:remote-ci --remote_download_minimal
+build:remote-ci --remote_upload_local_results=true
+
+# ----- Local opt-out -----
+# Disable BuildBuddy and run actions on the host platform. Use when
+# offline, when debugging a remote-vs-local divergence, or when
+# BuildBuddy auth is unavailable.
+#
+#   bazel test --config=local-mac //...    # macOS hosts (libsystem)
+#   bazel test --config=local-linux //...  # Linux hosts (glibc 2.39)
+#
+# If your Linux host has a different glibc version, override
+# `--@aspect_rules_py//uv/private/constraints/platform:platform_version`.
+
+build:local-mac --remote_executor=
+build:local-mac --bes_backend=
+build:local-mac --bes_results_url=
+build:local-mac --host_platform=@platforms//host
+build:local-mac --platforms=@platforms//host
+build:local-mac --extra_execution_platforms=@platforms//host
+build:local-mac --@aspect_rules_py//uv/private/constraints/platform:platform_libc=libsystem
+build:local-mac --@aspect_rules_py//uv/private/constraints/platform:platform_version=26.4
+
+build:local-linux --remote_executor=
+build:local-linux --bes_backend=
+build:local-linux --bes_results_url=
+build:local-linux --host_platform=@platforms//host
+build:local-linux --platforms=@platforms//host
+build:local-linux --extra_execution_platforms=@platforms//host
+build:local-linux --@aspect_rules_py//uv/private/constraints/platform:platform_libc=glibc
+build:local-linux --@aspect_rules_py//uv/private/constraints/platform:platform_version=2.39

@@ -1,0 +1,51 @@
+module(
+    name = "bazel_buildbuddy_starter",
+    version = "0.1.0",
+)
+
+bazel_dep(name = "aspect_rules_py", version = "1.11.5")
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_cc", version = "0.2.18")
+bazel_dep(name = "rules_python", version = "2.0.2")
+bazel_dep(name = "toolchains_buildbuddy", version = "0.0.4")
+
+# Hermetic Python toolchain, registered via aspect_rules_py.
+interpreters = use_extension("@aspect_rules_py//py/unstable:extension.bzl", "python_interpreters")
+interpreters.toolchain(
+    is_default = True,
+    python_version = "3.12",
+)
+use_repo(interpreters, "python_interpreters")
+
+register_toolchains("@python_interpreters//:all")
+
+# uv binary, used by the uv extension to resolve @pypi.
+uv_bin = use_extension("@aspect_rules_py//uv/unstable:extension.bzl", "uv_bin")
+uv_bin.toolchain()
+use_repo(uv_bin, "uv")
+
+register_toolchains("@uv//:all")
+
+# Local C toolchain config — needed by transitive deps even when actions
+# execute remotely on BuildBuddy.
+cc_configure = use_extension("@rules_cc//cc:extensions.bzl", "cc_configure_extension")
+use_repo(cc_configure, "local_config_cc", "local_config_cc_toolchains")
+
+register_toolchains("@local_config_cc_toolchains//:all")
+
+# BuildBuddy remote-execution platform.
+buildbuddy = use_extension("@toolchains_buildbuddy//:extensions.bzl", "buildbuddy")
+buildbuddy.platform(buildbuddy_container_image = "UBUNTU24_04_IMAGE")
+
+# @pypi hub: resolves third-party Python deps from uv.lock so Bazel
+# targets can `deps = ["@pypi//httpx"]`.
+uv = use_extension("@aspect_rules_py//uv/unstable:extension.bzl", "uv")
+uv.declare_hub(
+    hub_name = "pypi",
+)
+uv.project(
+    hub_name = "pypi",
+    lock = "//:uv.lock",
+    pyproject = "//:pyproject.toml",
+)
+use_repo(uv, "pypi")
